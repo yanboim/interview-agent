@@ -19,8 +19,18 @@ WORKDIR /app
 RUN addgroup --system interview \
     && adduser --system --ingroup interview interview
 
+# Apply the Debian security fix that is not yet in the pinned base image.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade libzstd1=1.5.7+dfsg-1+deb13u1 \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt .
-RUN pip install --require-hashes -r requirements.txt
+# Package installers and bootstrap wheels are not needed to serve requests.
+RUN pip install --require-hashes -r requirements.txt \
+    && pip check \
+    && python -m pip uninstall -y setuptools pip \
+    && rm -rf /usr/local/lib/python3.14/ensurepip/_bundled \
+    && python -c 'import alembic, fastapi, pypdf, uvicorn'
 
 COPY app app
 COPY scripts scripts
