@@ -8,7 +8,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # ---------- 阶段 2:Python 运行时 ----------
-FROM python:3.14-slim@sha256:cea0e6040540fb2b965b6e7fb5ffa00871e632eef63719f0ea54bca189ce14a6
+FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -19,8 +19,18 @@ WORKDIR /app
 RUN addgroup --system interview \
     && adduser --system --ingroup interview interview
 
+# Apply the Debian security fix that is not yet in the pinned base image.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade libzstd1=1.5.7+dfsg-1+deb13u1 \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY requirements.txt .
-RUN pip install --require-hashes -r requirements.txt
+# Package installers and bootstrap wheels are not needed to serve requests.
+RUN pip install --require-hashes -r requirements.txt \
+    && pip check \
+    && python -m pip uninstall -y setuptools pip \
+    && rm -rf /usr/local/lib/python3.14/ensurepip/_bundled \
+    && python -c 'import alembic, fastapi, pypdf, uvicorn'
 
 COPY app app
 COPY scripts scripts
